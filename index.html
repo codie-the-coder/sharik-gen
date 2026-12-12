@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sharik Gen — генератор залипательных видео с шариком</title>
+<style>
+:root{--bg:#0e0f14;--panel:#161823;--panel2:#1d2030;--line:#2a2e45;--txt:#e8eaf6;--dim:#8b90ad;--acc:#ff2d95;--acc2:#00e5ff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--txt);font:13px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+#app{display:grid;grid-template-columns:var(--sw,560px) 1fr;height:100%}
+#side{position:relative;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:12px}
+#main{display:flex;flex-direction:column;min-width:0}
+#bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;background:#000 radial-gradient(#1a1c28,#05050a)}
+canvas{display:block;box-shadow:0 0 40px #000;background:#000}
+#hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#000a;padding:6px 12px;border-radius:20px;color:var(--dim);pointer-events:none;transition:opacity .4s}
+#stat{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+button,select,input[type=text],input[type=number]{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
+button{cursor:pointer}
+button:hover{border-color:var(--acc2)}
+button.primary{background:linear-gradient(90deg,var(--acc),#a64dff);border:0;font-weight:600}
+button.rec.on{background:#d00;border:0;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.6}}
+h1{font-size:16px;margin:0 0 4px}
+.sub{color:var(--dim);margin-bottom:10px}
+#presets{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
+.pc{text-align:left;padding:8px;border-radius:10px}
+.pc b{display:block}
+.pc small{color:var(--dim)}
+.pc.act{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+details{border:1px solid var(--line);border-radius:10px;margin:6px 0;background:#13151f}
+summary{cursor:pointer;padding:8px 10px;font-weight:600;user-select:none}
+.body{padding:4px 10px 10px}
+.row{display:grid;grid-template-columns:200px 1fr 70px;gap:8px;align-items:center;margin:5px 0}
+.row label{color:var(--dim)}
+.row input[type=range]{width:100%;accent-color:var(--acc)}
+.row input[type=color]{width:100%;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
+.row select,.row input[type=text],.row input[type=number]{grid-column:2/4;width:100%}
+.row .out{text-align:right;color:var(--acc2);font-variant-numeric:tabular-nums;font-size:12px}
+.row.chk input{justify-self:start}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.note{color:var(--dim);font-size:12px;margin-top:6px}
+.rule{background:#101220;border:1px solid var(--line);border-radius:8px;padding:6px;margin:6px 0;display:grid;gap:5px}
+.rule .l{display:flex;gap:5px;align-items:center;color:var(--dim)}
+.rule select{flex:1;min-width:0}
+.rule input[type=number]{width:64px}
+.pc .x{float:right;color:var(--dim);cursor:pointer;padding:0 4px}
+.pc .x:hover{color:#f55}
+@media(max-width:900px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr}#side{max-height:45vh}}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <h1>⚪ Sharik Gen</h1>
+    <div class="sub">Генератор залипательных видео с шариком. Выбери пресет, подкрути настройки и запиши видео.</div>
+    <div id="presets"></div>
+    <div class="btns">
+      <button id="bRand">🎲 Случайно</button>
+      <button id="bShot">📷 PNG</button>
+      <button id="bLink">🔗 Ссылка</button>
+      <button id="bExp">⬇ JSON</button>
+      <button id="bImp">⬆ JSON</button>
+      <input id="fImp" type="file" accept=".json" hidden>
+    </div>
+    <details open>
+      <summary>🧩 Конструктор правил</summary>
+      <div class="body">
+        <div class="note" style="margin:0 0 6px">Собери свой режим: «когда произошло событие → что сделать». Правила работают поверх базовых настроек ниже.</div>
+        <div id="rules"></div>
+        <div class="btns"><button id="bAddRule">+ Правило</button><select id="recipe" style="flex:1"></select></div>
+        <div class="btns"><button id="bSaveMode" class="primary">💾 Сохранить как мой режим</button></div>
+      </div>
+    </details>
+    <div id="controls"></div>
+    <div class="note">Запись идёт в реальном времени: вкладка должна быть открыта и видна. Chrome/Edge сохраняют WebM (или MP4, если поддерживается). Для YouTube WebM подходит как есть.</div>
+  </aside>
+  <div id="grip" title="Потяни, чтобы изменить ширину панели" style="position:fixed;top:0;bottom:0;width:8px;margin-left:-4px;cursor:col-resize;z-index:10"></div>
+  <section id="main">
+    <div id="bar">
+      <button id="bPlay">⏸ Пауза</button>
+      <button id="bRestart">⟲ Заново</button>
+      <button id="bMute">🔊 Звук</button>
+      <button id="bRec" class="rec primary">● Запись</button>
+      <span id="stat"></span>
+    </div>
+    <div id="stage"><canvas id="cv"></canvas><div id="hint">Кликни по сцене, чтобы включить звук · Пробел — пауза · R — заново</div></div>
+  </section>
+</div>
+
+<script>
+'use strict';
+/* ================= утилиты ================= */
+const $ = s => document.querySelector(s);
+const TAU = Math.PI * 2, DEG = Math.PI / 180;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hexToRgb(h){h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);return[n>>16&255,n>>8&255,n&255]}
+function rgbToHsl(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b);let h=0,s=0,l=(mx+mn)/2;if(mx!==mn){const d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,s*100,l*100]}
+const hsl=(h,s,l)=>`hsl(${h%360} ${s}% ${l}%)`;
+function mixHex(a,b,t){const A=hexToRgb(a),B=hexToRgb(b);return`rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')})`}
+function rgba(hex,a){const c=hexToRgb(hex);return`rgba(${c[0]},${c[1]},${c[2]},${a})`}
+const NOTE_N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const noteName=m=>NOTE_N[m%12]+(Math.floor(m/12)-1);
+
+/* ================= палитры ================= */
+const PALETTES = {
+  neon:   {n:'Неон',    cBg:'#07070f',cBg2:'#151038',cRing:'#00e5ff',cBall:'#ff2d95',cAccent:'#ffe066',cText:'#ffffff'},
+  sunset: {n:'Закат',   cBg:'#1a0b2e',cBg2:'#5b1a4a',cRing:'#ff9e5e',cBall:'#ffd166',cAccent:'#ef476f',cText:'#fff3e0'},
+  ocean:  {n:'Океан',   cBg:'#021b2b',cBg2:'#04516b',cRing:'#4cc9f0',cBall:'#f1faee',cAccent:'#90e0ef',cText:'#e6f9ff'},
+  mono:   {n:'Моно',    cBg:'#0b0b0b',cBg2:'#262626',cRing:'#eeeeee',cBall:'#ffffff',cAccent:'#888888',cText:'#ffffff'},
+  candy:  {n:'Конфета', cBg:'#fff0f6',cBg2:'#ffd6e8',cRing:'#ff6fb5',cBall:'#6c5ce7',cAccent:'#00cec9',cText:'#3a2a4a'},
+  matrix: {n:'Матрица', cBg:'#000000',cBg2:'#021a07',cRing:'#00ff66',cBall:'#b6ffcb',cAccent:'#00cc55',cText:'#7dffa6'},
+  retro:  {n:'Ретро',   cBg:'#2b2d42',cBg2:'#3d405b',cRing:'#edf2f4',cBall:'#ef233c',cAccent:'#ffd60a',cText:'#edf2f4'},
+  pastel: {n:'Пастель', cBg:'#fdf6ec',cBg2:'#f3e5f5',cRing:'#a0c4ff',cBall:'#ffadad',cAccent:'#caffbf',cText:'#555555'},
+  lava:   {n:'Лава',    cBg:'#120300',cBg2:'#4a0f00',cRing:'#ff5400',cBall:'#ffd000',cAccent:'#ff0054',cText:'#fff1e0'},
+};
+
+/* ================= музыка ================= */
+const SCALES = {
+  pentatonic:{n:'Пентатоника',s:[0,2,4,7,9]}, major:{n:'Мажор',s:[0,2,4,5,7,9,11]},
+  minor:{n:'Минор',s:[0,2,3,5,7,8,10]}, blues:{n:'Блюз',s:[0,3,5,6,7,10]},
+  whole:{n:'Целотоновая',s:[0,2,4,6,8,10]}, chromatic:{n:'Хроматическая',s:[0,1,2,3,4,5,6,7,8,9,10,11]},
+};
+// мелодии (полутона от до первой октавы), только народные / общественное достояние
+const MELODIES = {
+  ode:{n:'Ода к радости',m:[4,4,5,7,7,5,4,2,0,0,2,4,4,2,2, 4,4,5,7,7,5,4,2,0,0,2,4,2,0,0]},
+  twinkle:{n:'Twinkle Twinkle',m:[0,0,7,7,9,9,7,5,5,4,4,2,2,0, 7,7,5,5,4,4,2,7,7,5,5,4,4,2, 0,0,7,7,9,9,7,5,5,4,4,2,2,0]},
+  elise:{n:'Для Элизы',m:[16,15,16,15,16,11,14,12,9,0,4,9,11,4,8,11,12, 4,16,15,16,15,16,11,14,12,9,0,4,9,11,4,12,11,9]},
+  korobeiniki:{n:'Коробейники (Тетрис)',m:[16,11,12,14,12,11,9,9,12,16,14,12,11,12,14,16,12,9,9, 14,17,21,19,17,16,12,16,14,12,11,11,12,14,16,12,9,9]},
+  arp:{n:'Арпеджио',m:[0,4,7,12,7,4, 0,3,7,12,7,3, -3,0,4,9,4,0, -5,-1,2,7,2,-1]},
+};
+
+/* ================= настройки по умолчанию ================= */
+const D = {
+  preset:'doors', seed:1337, aspect:'16:9', res:1080, fps:60, timeScale:1,
+  shape:'circle', sides:6, rings:1, ringSpacing:55, arenaR:400, ringWidth:8, ringSpin:0, ringAlt:true,
+  gapDeg:0, gapGrow:0, ringHP:0, ringKick:0.3, shrink:0, winSpeedUp:6,
+  balls:1, ballR:22, speed:520, constSpeed:true, speedGain:0, maxSpeed:1700, gravity:0, bounce:1, growPerHit:0, maxBallR:140,
+  multiply:false, maxBalls:40, squash:true, emoji:'',
+  palette:'neon', ...PALETTES.neon, ballColorMode:'fixed', hueStep:14, ringColorMode:'fixed', bgStyle:'gradient', bgPulse:0.25,
+  glow:22, glowBall:1.3, sat:100, bright:100, rbSat:85, rbLight:60, trailStyle:'ribbon', trailLen:40, persistence:0, ripples:true, particles:10,
+  shake:4, shakeBreak:10, shakeDecay:30, shakeMode:'random', shakeRot:0, shakeZoom:0, shakeMax:40, shakeBySpeed:false, bounceJitter:15, rules:[],
+  title:'', showCounter:true, counterLabel:'Удары', showTimer:false,
+  sound:true, volume:0.6, voice:'pluck', noteMode:'ascend', melody:'ode', scale:'pentatonic', root:60, octaves:2, decay:0.55, echo:0.2,
+  gapAnim:0.6, recFormat:'mp4', recStop:'time', recSeconds:60, recLevels:1, recHits:200, recTail:2, recMax:300, bitrate:12,
+};
+
+const PRESETS = {
+  classic:{n:'Классика',d:'Один шарик в кольце, играет «Оду к радости»',p:{palette:'neon',rings:1,constSpeed:true,speed:560,noteMode:'melody',melody:'ode',voice:'marimba',trailStyle:'ribbon',decay:0.6}},
+  doors:{n:'Двери',d:'Кольца-двери ломаются после N ударов, шарик выбирается наружу',p:{palette:'sunset',rings:5,ringSpacing:52,ringHP:4,ringSpin:25,ringAlt:true,speed:480,voice:'thud',noteMode:'ascend',scale:'minor',root:40,echo:0.3,decay:0.5,shake:8,particles:14,glow:18,trailStyle:'ribbon',winSpeedUp:8}},
+  escape:{n:'Побег',d:'Вращающиеся кольца с щелями, щель растёт с каждым ударом',p:{palette:'neon',rings:5,ringSpacing:52,gapDeg:6,gapGrow:3,ringSpin:40,ringAlt:true,speed:500,voice:'bell',noteMode:'ascend',scale:'major',root:60,glow:26,winSpeedUp:8,trailStyle:'ribbon'}},
+  chaos:{n:'Хаос',d:'Каждый удар порождает нового шарика',p:{palette:'candy',multiply:true,maxBalls:80,ballR:14,speed:450,ringSpin:20,voice:'pluck',noteMode:'random',scale:'pentatonic',trailStyle:'line',trailLen:20,persistence:0.55,particles:6,shake:2,glow:10,ballColorMode:'hit',hueStep:9,bgStyle:'solid'}},
+  hexagon:{n:'Шестиугольник',d:'Вращающийся многоугольник и гравитация',p:{palette:'ocean',shape:'polygon',sides:6,ringSpin:28,gravity:1000,constSpeed:false,bounce:0.97,speed:320,ballR:20,voice:'sine',noteMode:'velocity',scale:'major',octaves:3,trailStyle:'ribbon',ringKick:0.6,decay:0.7}},
+  squeeze:{n:'Сжатие',d:'Кольцо сужается, шарик растёт — кто кого?',p:{palette:'lava',shrink:12,growPerHit:3,maxBallR:200,speed:480,speedGain:7,ringWidth:10,voice:'square',noteMode:'ascend',scale:'minor',octaves:3,decay:0.3,shake:6,particles:14,glow:30}},
+  tetris:{n:'Тетрис-мелодия',d:'Вращающийся квадрат, 8-битные «Коробейники»',p:{palette:'retro',shape:'polygon',sides:4,ringSpin:18,speed:520,noteMode:'melody',melody:'korobeiniki',voice:'square',root:55,decay:0.28,bgStyle:'grid',glow:12,ringWidth:10}},
+  asmr:{n:'Спокойный ASMR',d:'Медленно, глухие удары, эхо',p:{palette:'ocean',rings:4,ringSpacing:60,gapDeg:0,ringHP:3,ringSpin:10,speed:300,voice:'thud',noteMode:'angle',scale:'pentatonic',root:36,echo:0.4,decay:0.7,shake:5,particles:4,glow:14,trailStyle:'line',trailLen:30}},
+  rainbow:{n:'Радужный след',d:'Шарик рисует разноцветный след на сцене',p:{palette:'mono',persistence:0.97,ballColorMode:'rainbow',ringColorMode:'rainbow',trailStyle:'none',ringWidth:4,speed:700,speedGain:3,particles:0,glow:12,voice:'sine',noteMode:'ascend',scale:'pentatonic',octaves:3,bgStyle:'solid',ballR:16}},
+  pulsar:{n:'Пульсар',d:'Шарик растёт, а круг сужается с каждым ударом',p:{palette:'sunset',speed:520,voice:'marimba',noteMode:'ascend',scale:'pentatonic',maxBallR:170,shakeZoom:0.03,bounceJitter:25,rules:[{ev:'hit',every:1,chance:100,act:'ballSize',val:3},{ev:'hit',every:1,chance:100,act:'arenaSize',val:-6}]}},
+  expand:{n:'Расширение',d:'Круг растёт, шариков становится всё больше',p:{palette:'ocean',speed:420,ballR:16,maxBalls:60,voice:'bell',noteMode:'random',trailStyle:'line',trailLen:20,bounceJitter:30,rules:[{ev:'hit',every:1,chance:100,act:'arenaAll',val:7},{ev:'hit',every:4,chance:100,act:'addBalls',val:1}]}},
+  cascade:{n:'После побега',d:'Каждый побег: новое кольцо, ускорение и возврат в центр',p:{rings:3,gapDeg:14,ringSpin:35,ringAlt:true,voice:'bell',noteMode:'ascend',scale:'major',palette:'matrix',rules:[{ev:'escape',every:1,chance:100,act:'addRing',val:1},{ev:'escape',every:1,chance:100,act:'speedPct',val:10},{ev:'escape',every:1,chance:100,act:'flash',val:40},{ev:'escape',every:1,chance:100,act:'recenter',val:0}]}},
+  crack:{n:'Разлом',d:'Щель плавно раскрывается, каждые 12 ударов кольцо ломается',p:{palette:'neon',rings:4,ringSpacing:60,ringSpin:30,ringAlt:true,gapDeg:0,gapAnim:0.8,speed:480,voice:'bell',noteMode:'ascend',scale:'major',shake:5,shakeBreak:16,rules:[{ev:'hit',every:3,chance:100,act:'gap',val:14},{ev:'hit',every:12,chance:100,act:'breakRing',val:1}]}},
+};
+
+const VOICES=[['sine','Синус'],['pluck','Щипок'],['bell','Колокол'],['square','8-бит'],['marimba','Маримба'],['thud','Глухой удар (дверь)'],['click','Клик']];
+
+/* ================= схема интерфейса ================= */
+const SCHEMA = [
+ ['Сцена',true,[
+  {k:'aspect',t:'sel',l:'Формат',o:[['16:9','16:9 горизонт'],['9:16','9:16 Shorts'],['1:1','1:1 квадрат']],rs:1},
+  {k:'res',t:'sel',l:'Разрешение',o:[[540,'540p'],[720,'720p'],[1080,'1080p'],[1440,'1440p']],num:1,rs:1},
+  {k:'fps',t:'sel',l:'FPS записи',o:[[30,'30'],[60,'60']],num:1},
+  {k:'seed',t:'seed',l:'Seed',rb:1},
+  {k:'timeScale',t:'rng',l:'Скорость времени',min:0.1,max:3,step:0.05,u:'×'},
+ ]],
+ ['Арена',true,[
+  {k:'shape',t:'sel',l:'Форма',o:[['circle','Круг'],['polygon','Многоугольник']],rb:1},
+  {k:'sides',t:'rng',l:'Сторон',min:3,max:12,step:1,rb:1},
+  {k:'rings',t:'rng',l:'Колец',min:1,max:8,step:1,rb:1},
+  {k:'ringSpacing',t:'rng',l:'Шаг между кольцами',min:30,max:120,step:1,rb:1},
+  {k:'arenaR',t:'rng',l:'Внешний радиус',min:200,max:480,step:5,rb:1},
+  {k:'ringWidth',t:'rng',l:'Толщина линии',min:2,max:30,step:1},
+  {k:'ringSpin',t:'rng',l:'Вращение',min:-180,max:180,step:1,u:'°/с'},
+  {k:'ringAlt',t:'chk',l:'Чередовать направление'},
+  {k:'gapDeg',t:'rng',l:'Щель',min:0,max:180,step:1,u:'°',rb:1},
+  {k:'gapGrow',t:'rng',l:'Рост щели за удар',min:0,max:10,step:0.5,u:'°'},
+  {k:'gapAnim',t:'rng',l:'Анимация щели (плавность)',min:0,max:2,step:0.05,u:'с',z:'сразу'},
+  {k:'ringHP',t:'rng',l:'Ударов до слома',min:0,max:20,step:1,rb:1,z:'∞'},
+  {k:'ringKick',t:'rng',l:'Толчок от вращения',min:0,max:1,step:0.05},
+  {k:'shrink',t:'rng',l:'Сужение колец',min:0,max:60,step:1,u:'px/с'},
+  {k:'winSpeedUp',t:'rng',l:'Ускорение за уровень',min:0,max:50,step:1,u:'%'},
+ ]],
+ ['Шарик',true,[
+  {k:'balls',t:'rng',l:'Шариков',min:1,max:10,step:1,rb:1},
+  {k:'ballR',t:'rng',l:'Размер',min:6,max:80,step:1,rb:1},
+  {k:'speed',t:'rng',l:'Скорость',min:100,max:1500,step:10,u:'px/с'},
+  {k:'constSpeed',t:'chk',l:'Постоянная скорость'},
+  {k:'speedGain',t:'rng',l:'Прирост за удар',min:0,max:30,step:0.5},
+  {k:'maxSpeed',t:'rng',l:'Макс. скорость',min:300,max:3000,step:50},
+  {k:'gravity',t:'rng',l:'Гравитация',min:0,max:2500,step:10},
+  {k:'bounce',t:'rng',l:'Упругость',min:0.5,max:1.1,step:0.01},
+  {k:'bounceJitter',t:'rng',l:'Разброс угла отскока',min:0,max:80,step:1,u:'°'},
+  {k:'growPerHit',t:'rng',l:'Рост за удар',min:0,max:10,step:0.5,u:'px'},
+  {k:'maxBallR',t:'rng',l:'Макс. размер',min:30,max:250,step:5},
+  {k:'multiply',t:'chk',l:'Размножение при ударе'},
+  {k:'maxBalls',t:'rng',l:'Лимит шариков',min:2,max:150,step:1},
+  {k:'squash',t:'chk',l:'Сплющивание'},
+  {k:'emoji',t:'txt',l:'Эмодзи вместо шара',ph:'например 🐶'},
+ ]],
+ ['Цвета',true,[
+  {k:'palette',t:'sel',l:'Палитра',o:[...Object.entries(PALETTES).map(([k,v])=>[k,v.n]),['custom','Своя']]},
+  {k:'cBg',t:'col',l:'Фон'},{k:'cBg2',t:'col',l:'Фон 2'},{k:'cRing',t:'col',l:'Кольца'},
+  {k:'cBall',t:'col',l:'Шарик'},{k:'cAccent',t:'col',l:'Акцент'},{k:'cText',t:'col',l:'Текст'},
+  {k:'ballColorMode',t:'sel',l:'Цвет шарика',o:[['fixed','Фиксированный'],['hit','Сдвиг оттенка за удар'],['rainbow','Радуга по времени'],['speed','По скорости']]},
+  {k:'hueStep',t:'rng',l:'Шаг оттенка',min:1,max:60,step:1,u:'°'},
+  {k:'ringColorMode',t:'sel',l:'Цвет колец',o:[['fixed','Фиксированный'],['gradient','Градиент кольцо→акцент'],['rainbow','Радуга']]},
+  {k:'bgStyle',t:'sel',l:'Фон',o:[['solid','Однотонный'],['gradient','Градиент'],['grid','Сетка'],['stars','Звёзды']]},
+  {k:'bgPulse',t:'rng',l:'Пульс фона',min:0,max:1,step:0.05},
+  {t:'btns',l:'Быстрый тон',b:[
+    ['🤯 Вырвиглаз',{sat:145,bright:106,glow:42,glowBall:1.8,rbSat:100,rbLight:60}],
+    ['Обычный',{sat:100,bright:100,glow:22,glowBall:1.3,rbSat:85,rbLight:60}],
+    ['Мягкий',{sat:62,bright:92,glow:8,glowBall:0.7,rbSat:60,rbLight:68}],
+    ['Ч/Б',{sat:0,bright:100,glow:14,glowBall:1,rbSat:0,rbLight:70}]]},
+  {k:'sat',t:'rng',l:'Насыщенность всего',min:0,max:200,step:1,u:'%'},
+  {k:'bright',t:'rng',l:'Яркость всего',min:40,max:160,step:1,u:'%'},
+  {k:'rbSat',t:'rng',l:'Радуга: насыщенность',min:0,max:100,step:1,u:'%'},
+  {k:'rbLight',t:'rng',l:'Радуга: светлота',min:25,max:85,step:1,u:'%'},
+  {k:'glowBall',t:'rng',l:'Свечение шарика',min:0,max:3,step:0.05,u:'×'},
+ ]],
+ ['Эффекты',false,[
+  {k:'glow',t:'rng',l:'Свечение',min:0,max:60,step:1},
+  {k:'trailStyle',t:'sel',l:'След',o:[['none','Нет'],['ribbon','Лента'],['line','Линия'],['dots','Точки']]},
+  {k:'trailLen',t:'rng',l:'Длина следа',min:0,max:120,step:1},
+  {k:'persistence',t:'rng',l:'Шлейф сцены',min:0,max:0.98,step:0.01},
+  {k:'ripples',t:'chk',l:'Волны от ударов'},
+  {k:'particles',t:'rng',l:'Частицы',min:0,max:40,step:1},
+ ]],
+ ['Камера: тряска',true,[
+  {k:'shake',t:'rng',l:'Тряска от удара',min:0,max:40,step:1,u:'px'},
+  {k:'shakeBreak',t:'rng',l:'Тряска от слома/побега',min:0,max:80,step:1,u:'px'},
+  {k:'shakeMode',t:'sel',l:'Тип тряски',o:[['random','Случайная'],['smooth','Плавная'],['impact','Толчок по направлению удара']]},
+  {k:'shakeDecay',t:'rng',l:'Скорость затухания',min:2,max:100,step:1,u:'/с'},
+  {k:'shakeMax',t:'rng',l:'Предел тряски',min:0,max:80,step:1,u:'px'},
+  {k:'shakeRot',t:'rng',l:'Наклон камеры',min:0,max:8,step:0.1,u:'°'},
+  {k:'shakeZoom',t:'rng',l:'Пульс зума',min:0,max:0.2,step:0.005},
+  {k:'shakeBySpeed',t:'chk',l:'Зависит от силы удара'},
+ ]],
+ ['Текст',false,[
+  {k:'title',t:'txt',l:'Заголовок',ph:'сверху'},
+  {k:'showCounter',t:'chk',l:'Счётчик ударов'},
+  {k:'counterLabel',t:'txt',l:'Подпись счётчика'},
+  {k:'showTimer',t:'chk',l:'Таймер'},
+ ]],
+ ['Звук',true,[
+  {k:'sound',t:'chk',l:'Звук включён'},
+  {k:'volume',t:'rng',l:'Громкость',min:0,max:1,step:0.01},
+  {k:'voice',t:'sel',l:'Тембр',o:VOICES},
+  {k:'noteMode',t:'sel',l:'Выбор нот',o:[['melody','Мелодия'],['ascend','Вверх-вниз по гамме'],['random','Случайно'],['angle','По углу удара'],['velocity','По силе удара']]},
+  {k:'melody',t:'sel',l:'Мелодия',o:Object.entries(MELODIES).map(([k,v])=>[k,v.n])},
+  {k:'scale',t:'sel',l:'Гамма',o:Object.entries(SCALES).map(([k,v])=>[k,v.n])},
+  {k:'root',t:'rng',l:'Тональность',min:24,max:84,step:1,fmt:noteName},
+  {k:'octaves',t:'rng',l:'Октав',min:1,max:4,step:1},
+  {k:'decay',t:'rng',l:'Затухание',min:0.05,max:3,step:0.05,u:'с'},
+  {k:'echo',t:'rng',l:'Эхо',min:0,max:0.8,step:0.01},
+ ]],
+ ['Запись',true,[
+  {k:'recFormat',t:'sel',l:'Формат файла',o:[['mp4','MP4 (H.264 + AAC)'],['webm','WebM (VP9 + Opus)']]},
+  {k:'recStop',t:'sel',l:'Когда остановить',o:[['time','По времени'],['win','Когда все кольца сломаны/пройдены'],['level','Когда уровень закончился (пройден или раздавлен)'],['hits','По числу ударов'],['manual','Вручную']]},
+  {k:'recSeconds',t:'rng',l:'Длительность (по времени)',min:5,max:900,step:5,u:'с'},
+  {k:'recLevels',t:'rng',l:'Сколько уровней записать',min:1,max:30,step:1},
+  {k:'recHits',t:'rng',l:'Число ударов',min:10,max:5000,step:10},
+  {k:'recTail',t:'rng',l:'Пауза в конце (финал)',min:0,max:10,step:0.5,u:'с'},
+  {k:'recMax',t:'rng',l:'Страховка: макс. длина',min:0,max:1800,step:10,u:'с',z:'без лимита'},
+  {k:'bitrate',t:'rng',l:'Битрейт',min:2,max:40,step:1,u:'Мбит'},
+ ]],
+];
+
+/* ================= состояние ================= */
+let S = {...D};
+let G = null, rnd = mulberry32(1);
+let paused = false, firstFrame = true;
+const cv = $('#cv'), ctx = cv.getContext('2d');
+
+function reset(){
+  rnd = mulberry32(S.seed | 0);
+  G = {t:0,hits:0,level:1,balls:[],rings:[],ghosts:[],ripples:[],parts:[],stars:[],shake:0,pulse:0,flash:0,noteIdx:0,speedBoost:1,nid:0,sdx:1,sdy:0,zoom:0,speedAdd:0,spinAdd:0,gravAdd:0,hueShift:0,rc:{}};
+  for(let i=0;i<110;i++) G.stars.push({x:(rnd()-.5)*2400,y:(rnd()-.5)*2400,s:rnd()*2.2+.6,ph:rnd()*TAU});
+  buildRings(); spawnBalls(); firstFrame = true; updateColors();
+}
+function buildRings(){
+  const n = Math.max(1, S.rings|0);
+  const inner = Math.max(60, S.arenaR - (n-1)*S.ringSpacing);
+  G.rings = [];
+  for(let i=0;i<n;i++){
+    G.rings.push({idx:i,n,r:inner+i*S.ringSpacing,rot:rnd()*TAU,dir:(S.ringAlt && i%2)?-1:1,spin:0,gap:S.gapDeg*DEG,gapT:S.gapDeg*DEG,open:0,hp:S.ringHP,flash:0});
+  }
+}
+function spawnBalls(){
+  G.balls = [];
+  const n = Math.max(1, S.balls|0);
+  for(let i=0;i<n;i++){
+    const a = rnd()*TAU;
+    G.balls.push(makeBall((rnd()-.5)*(n>1?60:10),(rnd()-.5)*(n>1?60:10),Math.cos(a)*S.speed,Math.sin(a)*S.speed,S.ballR));
+  }
+}
+function makeBall(x,y,vx,vy,r){return{id:G.nid++,x,y,vx,vy,r,hits:0,trail:[],sq:0,sqA:0,lastHit:-1}}
+
+/* ================= звук ================= */
+const AU = {ctx:null,voices:0};
+function ensureAudio(){
+  if(!AU.ctx){
+    const C = window.AudioContext || window.webkitAudioContext; if(!C) return;
+    const c = AU.ctx = new C();
+    AU.master = c.createGain(); AU.comp = c.createDynamicsCompressor();
+    AU.bus = c.createGain(); AU.delay = c.createDelay(1); AU.delay.delayTime.value = 0.27;
+    AU.fb = c.createGain(); AU.fb.gain.value = 0.38; AU.wet = c.createGain();
+    AU.dest = c.createMediaStreamDestination();
+    AU.bus.connect(AU.master); AU.bus.connect(AU.delay); AU.delay.connect(AU.fb); AU.fb.connect(AU.delay);
+    AU.delay.connect(AU.wet); AU.wet.connect(AU.master);
+    AU.master.connect(AU.comp); AU.comp.connect(c.destination); AU.comp.connect(AU.dest);
+    const len = c.sampleRate; AU.noise = c.createBuffer(1,len,c.sampleRate);
+    const d = AU.noise.getChannelData(0); for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  }
+  if(AU.ctx.state === 'suspended') AU.ctx.resume();
+  $('#hint').style.opacity = 0;
+}
+function playNote(midi, vel=1){
+  if(!S.sound || !AU.ctx || AU.ctx.state!=='running' || AU.voices>28) return;
+  const c = AU.ctx, t = c.currentTime, f = 440*Math.pow(2,(midi-69)/12);
+  AU.master.gain.value = S.volume; AU.wet.gain.value = S.echo;
+  const g = c.createGain(); g.connect(AU.bus);
+  const peak = 0.45*clamp(vel,0.25,1), dec = Math.max(0.05,S.decay);
+  const nodes = [];
+  const env = (gain,d,pk=peak)=>{gain.gain.setValueAtTime(0.0001,t);gain.gain.linearRampToValueAtTime(pk,t+0.004);gain.gain.exponentialRampToValueAtTime(0.0001,t+d)};
+  const osc = (type,fr)=>{const o=c.createOscillator();o.type=type;o.frequency.value=fr;nodes.push(o);return o};
+  const noise = ()=>{const s=c.createBufferSource();s.buffer=AU.noise;s.loop=true;nodes.push(s);return s};
+  let end = dec;
+  switch(S.voice){
+    case 'pluck':{const o=osc('triangle',f),fl=c.createBiquadFilter();fl.type='lowpass';fl.frequency.setValueAtTime(4500,t);fl.frequency.exponentialRampToValueAtTime(350,t+dec);o.connect(fl);fl.connect(g);env(g,dec);break}
+    case 'bell':{const o=osc('sine',f),m=osc('sine',f*3.5),mg=c.createGain();mg.gain.setValueAtTime(f*1.6,t);mg.gain.exponentialRampToValueAtTime(1,t+dec);m.connect(mg);mg.connect(o.frequency);o.connect(g);end=dec*1.4;env(g,end);break}
+    case 'square':{const o=osc('square',f),fl=c.createBiquadFilter();fl.type='lowpass';fl.frequency.value=3200;o.connect(fl);fl.connect(g);end=Math.min(dec,0.35);env(g,end,peak*0.55);break}
+    case 'marimba':{const o=osc('sine',f),o2=osc('sine',f*4),g2=c.createGain();g2.gain.setValueAtTime(0.35,t);g2.gain.exponentialRampToValueAtTime(0.0001,t+0.12);o2.connect(g2);g2.connect(g);o.connect(g);env(g,dec);break}
+    case 'thud':{const f0=Math.max(50,f/2),o=osc('sine',f0*1.6);o.frequency.setValueAtTime(f0*1.6,t);o.frequency.exponentialRampToValueAtTime(f0*0.55,t+0.16);o.connect(g);
+      const n=noise(),fl=c.createBiquadFilter(),ng=c.createGain();fl.type='lowpass';fl.frequency.value=420+f0;n.connect(fl);fl.connect(ng);ng.connect(g);ng.gain.setValueAtTime(0.9,t);ng.gain.exponentialRampToValueAtTime(0.0001,t+0.1);end=Math.min(dec,0.5);env(g,end,peak*1.3);break}
+    case 'click':{const n=noise(),fl=c.createBiquadFilter();fl.type='highpass';fl.frequency.value=1800+f;n.connect(fl);fl.connect(g);end=0.05;env(g,end,peak*0.8);break}
+    default:{const o=osc('sine',f);o.connect(g);env(g,dec)}
+  }
+  AU.voices++;
+  nodes.forEach(n=>n.start(t));
+  nodes.forEach((n,i)=>{n.stop(t+end+0.05);if(i===nodes.length-1)n.onended=()=>{AU.voices--;g.disconnect()}});
+}
+function pickNote(nx,ny,vn){
+  const sc = SCALES[S.scale].s, L = sc.length, N = L*Math.max(1,S.octaves|0);
+  let semi = 0;
+  switch(S.noteMode){
+    case 'melody':{const m=MELODIES[S.melody].m;semi=m[G.noteIdx%m.length];G.noteIdx++;break}
+    case 'ascend':{const per=Math.max(1,2*(N-1));let i=G.noteIdx++%per;if(i>=N)i=per-i;semi=sc[i%L]+12*Math.floor(i/L);break}
+    case 'random':{const i=Math.floor(rnd()*N);semi=sc[i%L]+12*Math.floor(i/L);break}
+    case 'angle':{const a=(Math.atan2(ny,nx)+Math.PI)/TAU;const i=Math.min(N-1,Math.floor(a*N));semi=sc[i%L]+12*Math.floor(i/L);break}
+    case 'velocity':{const i=Math.min(N-1,Math.floor(clamp(vn/1400,0,0.999)*N));semi=sc[i%L]+12*Math.floor(i/L);break}
+  }
+  return S.root + semi;
+}
+function arpeggio(up){
+  const sc = SCALES[S.scale].s, seq=[0,1,2,3].map(i=>S.root+sc[i%sc.length]+12*Math.floor(i/sc.length)+(up?12:0));
+  if(!up) seq.reverse();
+  seq.forEach((m,i)=>setTimeout(()=>playNote(m,0.9),i*70));
+}
+
+/* ================= симуляция ================= */
+const STEP = 1/240;
+const polyR = (R,n,th)=>{const a=TAU/n;const m=((th+a/2)%a+a)%a-a/2;return R/Math.cos(m)};
+function curRing(){return G.rings[0]}
+
+function step(dt){
+  G.t += dt;
+  G.shake = Math.max(0,G.shake - dt*S.shakeDecay); G.zoom *= Math.exp(-dt*9); G.pulse = Math.max(0,G.pulse - dt*3.5); G.flash = Math.max(0,G.flash - dt*2.5);
+  for(const r of G.rings){
+    r.spin = r.dir*(S.ringSpin+G.spinAdd)*DEG; r.rot += r.spin*dt; r.flash = Math.max(0,r.flash-dt*3);
+    if(S.shrink) r.r = Math.max(30, r.r - S.shrink*dt);
+    // плавное открытие / закрытие щели + искры по краю
+    const dg = r.gapT - r.gap;
+    if(Math.abs(dg) > 1e-4){
+      r.gap = S.gapAnim>0 ? r.gap + dg*(1-Math.exp(-dt/(S.gapAnim/3))) : r.gapT;
+      if(Math.abs(r.gapT-r.gap) < 1e-3) r.gap = r.gapT;
+      r.open = 1;
+      if(S.particles>0 && rnd()<0.6){
+        const a = r.rot+r.gap, sp = 60+rnd()*180, t = a+Math.PI/2*(dg>0?1:-1);
+        G.parts.push({x:Math.cos(a)*r.r,y:Math.sin(a)*r.r,vx:Math.cos(t)*sp,vy:Math.sin(t)*sp,life:0.35+rnd()*0.3,max:0.7,s:2+rnd()*3,c:C.accent});
+      }
+    } else r.open = Math.max(0,(r.open||0)-dt*2.5);
+  }
+  for(const b of G.balls){
+    if(G.ended){ b.vy += (S.gravity+G.gravAdd)*dt; b.x += b.vx*dt; b.y += b.vy*dt; continue; }   // финал записи: шарики свободно летят
+    const cur = G.rings[0]; if(!cur) break;
+    stepBall(b,dt,cur);
+  }
+  for(const g of G.ghosts) g.life -= dt;
+  G.ghosts = G.ghosts.filter(g=>g.life>0);
+  for(const p of G.ripples){p.life -= dt}
+  G.ripples = G.ripples.filter(p=>p.life>0);
+  for(const p of G.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.985;p.vy*=0.985;p.life-=dt}
+  G.parts = G.parts.filter(p=>p.life>0);
+  if(G.ended) return;
+  if(!G.rings.length){ cycle(true); return; }
+  const cur = G.rings[0]; let mr = 0; for(const b of G.balls) mr = Math.max(mr,b.r);
+  if(cur.r - S.ringWidth/2 <= mr + 4) cycle(false);
+}
+
+function stepBall(b,dt,cur){
+  b.vy += (S.gravity+G.gravAdd)*dt;
+  b.x += b.vx*dt; b.y += b.vy*dt;
+  b.sq = Math.max(0,b.sq - dt*6);
+  const c = Math.cos(-cur.rot), s = Math.sin(-cur.rot);
+  const lx = b.x*c - b.y*s, ly = b.x*s + b.y*c;
+  let dist, nx, ny;
+  if(S.shape === 'circle'){ dist = Math.hypot(lx,ly); nx = lx/(dist||1); ny = ly/(dist||1); }
+  else{
+    dist = -1e9; const n = Math.max(3,S.sides|0);
+    for(let k=0;k<n;k++){const ax=Math.cos(TAU*k/n),ay=Math.sin(TAU*k/n),d=lx*ax+ly*ay;if(d>dist){dist=d;nx=ax;ny=ay}}
+  }
+  const Rc = cur.r - S.ringWidth/2;
+  if(dist + b.r > Rc){
+    let inGap = false;
+    if(cur.gap > 0){
+      let a = Math.atan2(ly,lx); if(a<0) a += TAU;
+      const dl = Math.asin(Math.min(0.99,b.r/Math.max(cur.r,b.r+1)));
+      inGap = a >= dl && a <= cur.gap - dl;
+    }
+    if(inGap){
+      if(dist > cur.r){ killRing(cur,b,'escape'); }
+    } else {
+      const wc = Math.cos(cur.rot), ws = Math.sin(cur.rot);
+      const wnx = nx*wc - ny*ws, wny = nx*ws + ny*wc;
+      const over = dist + b.r - Rc;
+      b.x -= wnx*over; b.y -= wny*over;
+      const cx = b.x + wnx*b.r, cy = b.y + wny*b.r;
+      const wvx = -cur.spin*cy*S.ringKick, wvy = cur.spin*cx*S.ringKick;
+      let rvx = b.vx - wvx, rvy = b.vy - wvy;
+      const vn = rvx*wnx + rvy*wny;
+      if(vn > 0){
+        const k = (1+S.bounce)*vn;
+        b.vx = rvx - k*wnx + wvx; b.vy = rvy - k*wny + wvy;
+        if(S.bounceJitter > 0){
+          // отскок под случайным углом, а не зеркально назад; всегда остаётся внутрь арены
+          const spd = Math.hypot(b.vx,b.vy), inw = Math.atan2(-wny,-wnx);
+          let d = Math.atan2(b.vy,b.vx) - inw; d = Math.atan2(Math.sin(d),Math.cos(d));
+          d = clamp(d + (rnd()*2-1)*S.bounceJitter*DEG, -85*DEG, 85*DEG);
+          b.vx = Math.cos(inw+d)*spd; b.vy = Math.sin(inw+d)*spd;
+        }
+        if(vn > 30) onHit(b,cur,wnx,wny,cx,cy,vn);
+      }
+    }
+  }
+  const sp = Math.hypot(b.vx,b.vy) || 1;
+  if(S.constSpeed){
+    const target = Math.max(40, Math.min(S.maxSpeed, S.speed + S.speedGain*G.hits + G.speedAdd)*G.speedBoost);
+    b.vx *= target/sp; b.vy *= target/sp;
+  } else if(sp > S.maxSpeed){ b.vx *= S.maxSpeed/sp; b.vy *= S.maxSpeed/sp; }
+}
+
+function onHit(b,ring,nx,ny,cx,cy,vn){
+  if(G.t - b.lastHit < 0.025) return;
+  b.lastHit = G.t; G.hits++; b.hits++;
+  playNote(pickNote(nx,ny,vn), vn/900);
+  b.sq = 1; b.sqA = Math.atan2(ny,nx);
+  ring.flash = 1; G.pulse = 1;
+  const sk = S.shakeBySpeed ? clamp(vn/700,0.3,1.5) : 1;
+  G.shake = Math.min(S.shakeMax, G.shake + S.shake*sk); G.sdx = nx; G.sdy = ny; G.zoom += S.shakeZoom*sk;
+  if(S.ripples) G.ripples.push({x:cx,y:cy,life:0.6,max:0.6,r0:b.r*0.5,r1:b.r*3.2+30});
+  const col = ballColor(b);
+  for(let i=0;i<S.particles;i++){
+    const a = Math.atan2(ny,nx)+Math.PI+(rnd()-.5)*2.2, sp = 80+rnd()*320;
+    G.parts.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0.5+rnd()*0.5,max:1,s:2+rnd()*4,c:rnd()<0.5?col:C.accent});
+  }
+  if(S.growPerHit>0){
+    const lim = Math.min(S.maxBallR, ring.r - S.ringWidth/2 - 6);
+    b.r = Math.min(b.r + S.growPerHit, Math.max(b.r,lim));
+  }
+  if(S.gapGrow>0) ring.gapT = Math.min(TAU*0.95, ring.gapT + S.gapGrow*DEG);
+  if(rec && S.recStop==='hits' && G.hits>=S.recHits && !G.ended){ G.ended = true; G.endAt = performance.now()+S.recTail*1000; G.flash = 1; }
+  fire('hit',{ball:b,ring});
+  if(S.ringHP>0 && G.rings.includes(ring)){ ring.hp--; if(ring.hp<=0){ killRing(ring,b,'break'); } }
+  if(S.multiply && G.balls.length < S.maxBalls){
+    const a = Math.atan2(b.vy,b.vx) + (rnd()-.5)*1.6, sp = Math.hypot(b.vx,b.vy);
+    const nb = makeBall(b.x,b.y,Math.cos(a)*sp,Math.sin(a)*sp,b.r); nb.hits = b.hits; nb.lastHit = G.t;
+    G.balls.push(nb);
+  }
+}
+function killRing(ring,b,why){
+  G.ghosts.push({r:ring.r,rot:ring.rot,gap:ring.gap,idx:ring.idx,n:ring.n,life:0.7,max:0.7});
+  G.rings = G.rings.filter(r=>r!==ring);
+  if(S.ripples) G.ripples.push({x:0,y:0,life:0.9,max:0.9,r0:ring.r,r1:ring.r+160});
+  G.shake = Math.min(S.shakeMax,G.shake + S.shakeBreak); G.pulse = 1;
+  for(let i=0;i<S.particles*2;i++){const a=rnd()*TAU,sp=100+rnd()*400;G.parts.push({x:Math.cos(a)*ring.r,y:Math.sin(a)*ring.r,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0.5+rnd()*0.6,max:1,s:2+rnd()*4,c:C.ring})}
+  playNote(S.root-12,1);
+  fire(why==='break'?'break':'escape',{ball:b});
+}
+function cycle(win){
+  // автоостановка записи по концу уровня: замораживаем финал вместо перезапуска
+  if(rec && !G.ended && (S.recStop==='level' || (S.recStop==='win' && win))){
+    G.recLv = (G.recLv||0) + 1;
+    if(G.recLv >= S.recLevels){ G.ended = true; G.endAt = performance.now()+S.recTail*1000; G.flash = 1; arpeggio(win); return; }
+  }
+  if(win){ G.level++; G.speedBoost *= 1 + S.winSpeedUp/100; arpeggio(true); }
+  else { arpeggio(false); G.speedAdd = 0; G.spinAdd = 0; G.gravAdd = 0; }
+  G.flash = 1;
+  buildRings(); spawnBalls();
+  fire(win?'level':'crush',{});
+}
+
+/* ---------- конструктор правил: событие → действие ---------- */
+const EVENTS = [['hit','Удар по кольцу'],['escape','Шарик вышел из кольца'],['break','Кольцо сломано'],['level','Все кольца пройдены'],['crush','Шарик раздавлен (сброс)']];
+const ACTS = {
+  ballSize:{l:'Размер шарика',u:'px',def:3,step:1},
+  arenaSize:{l:'Размер текущего круга',u:'px',def:-6,step:1},
+  arenaAll:{l:'Размер всех кругов',u:'px',def:6,step:1},
+  addBalls:{l:'Шариков +/−',u:'шт',def:1,step:1},
+  speed:{l:'Скорость +/−',u:'px/с',def:20,step:5},
+  speedPct:{l:'Скорость ×',u:'%',def:10,step:1},
+  gap:{l:'Щель в круге +/−',u:'°',def:5,step:1},
+  spin:{l:'Вращение колец +/−',u:'°/с',def:5,step:1},
+  gravity:{l:'Гравитация +/−',u:'',def:100,step:10},
+  addRing:{l:'Добавить внешнее кольцо',u:'шт',def:1,step:1},
+  recenter:{l:'Вернуть шарик в центр',u:'',def:0,step:1},
+  hue:{l:'Сдвиг цвета всей палитры',u:'°',def:15,step:1},
+  flash:{l:'Вспышка экрана',u:'%',def:40,step:5},
+  shake:{l:'Тряска камеры',u:'px',def:15,step:1},
+  sound:{l:'Доп. нота (полутонов от тоники)',u:'пт',def:12,step:1},
+  breakRing:{l:'Сломать кольцо',u:'шт',def:1,step:1},
+};
+const RECIPES = {
+  'Шарик растёт, круг сужается':[{ev:'hit',act:'ballSize',val:3},{ev:'hit',act:'arenaSize',val:-6}],
+  'Круг растёт, шариков больше':[{ev:'hit',act:'arenaAll',val:7},{ev:'hit',every:4,act:'addBalls',val:1}],
+  'После побега: кольцо + ускорение + центр':[{ev:'escape',act:'addRing',val:1},{ev:'escape',act:'speedPct',val:10},{ev:'escape',act:'recenter',val:0}],
+  'Каждые 8 ударов: вспышка и ещё шарик':[{ev:'hit',every:8,act:'flash',val:60},{ev:'hit',every:8,act:'addBalls',val:1}],
+  'Цвета плывут с каждым ударом':[{ev:'hit',act:'hue',val:12}],
+  'Каждые 10 ударов кольцо ломается':[{ev:'hit',every:10,act:'breakRing',val:1}],
+  'Щель плавно раскрывается':[{ev:'hit',every:3,act:'gap',val:14}],
+  'После слома: шарик меньше, круг больше':[{ev:'break',act:'ballSize',val:-4},{ev:'break',act:'arenaAll',val:20}],
+};
+function normRule(r){return{ev:r.ev||'hit',every:r.every||1,chance:r.chance??100,act:r.act||'ballSize',val:r.val??ACTS[r.act||'ballSize'].def}}
+function fire(ev,info){
+  if((G.depth||0) > 4) return;           // защита от бесконечной цепочки правил
+  G.depth = (G.depth||0) + 1;
+  try{ fireInner(ev,info); } finally { G.depth--; }
+}
+function fireInner(ev,info){
+  const rules = S.rules; if(!rules || !rules.length) return;
+  for(let i=0;i<rules.length;i++){
+    const r = rules[i]; if(r.ev !== ev) continue;
+    const key = ev+i, c = (G.rc[key] = (G.rc[key]||0) + 1);
+    if(c % Math.max(1,(r.every|0)||1)) continue;
+    if((r.chance??100) < 100 && rnd()*100 >= r.chance) continue;
+    applyAct(r.act, +r.val||0, info);
+  }
+}
+function applyAct(act,v,info){
+  const targets = info.ball ? [info.ball] : G.balls, cur = G.rings[0];
+  switch(act){
+    case 'ballSize':
+      for(const b of targets){const lim = cur ? cur.r - S.ringWidth/2 - 4 : S.maxBallR; b.r = clamp(b.r+v,4,Math.max(4,Math.min(S.maxBallR,lim)))}
+      break;
+    case 'arenaSize':
+      if(cur){const nx = G.rings[1]; cur.r = clamp(cur.r+v,40,nx ? nx.r-S.ringWidth-4 : 520)}
+      break;
+    case 'arenaAll': for(const r of G.rings) r.r = clamp(r.r+v,40,520); break;
+    case 'addBalls':
+      if(v>0){
+        const src = info.ball || G.balls[0] || {x:0,y:0,vx:S.speed,vy:0,r:S.ballR,hits:0};
+        for(let i=0;i<v && G.balls.length<S.maxBalls;i++){
+          const a = Math.atan2(src.vy,src.vx)+(rnd()-.5)*2, sp = Math.hypot(src.vx,src.vy)||S.speed;
+          const nb = makeBall(src.x,src.y,Math.cos(a)*sp,Math.sin(a)*sp,src.r); nb.hits = src.hits||0; nb.lastHit = G.t; G.balls.push(nb);
+        }
+      } else for(let i=0;i<-v && G.balls.length>1;i++) G.balls.pop();
+      break;
+    case 'speed':
+      G.speedAdd = clamp(G.speedAdd+v,-S.speed+40,3000);
+      if(!S.constSpeed) for(const b of G.balls){const sp=Math.hypot(b.vx,b.vy)||1,k=Math.max(40,sp+v)/sp;b.vx*=k;b.vy*=k}
+      break;
+    case 'speedPct':{
+      const k = Math.max(0.1,1+v/100); G.speedBoost = clamp(G.speedBoost*k,0.1,6);
+      if(!S.constSpeed) for(const b of G.balls){b.vx*=k;b.vy*=k}
+      break}
+    case 'gap': if(cur) cur.gapT = clamp(cur.gapT+v*DEG,0,TAU*0.95); break;   // щель открывается плавно (см. gapAnim)
+    case 'breakRing':
+      for(let i=0;i<Math.max(1,v|0) && G.rings.length;i++) killRing(G.rings[0],info.ball||G.balls[0],'break');
+      break;
+    case 'spin': G.spinAdd += v; break;
+    case 'gravity': G.gravAdd = clamp(G.gravAdd+v,-3000,3000); break;
+    case 'addRing':
+      for(let i=0;i<v;i++){
+        const last = G.rings[G.rings.length-1], idx = (last?last.idx:-1)+1;
+        G.rings.push({idx,n:idx+1,r:Math.min(1000,(last?last.r:S.arenaR)+S.ringSpacing),rot:rnd()*TAU,dir:(S.ringAlt&&idx%2)?-1:1,spin:0,gap:S.gapDeg*DEG,gapT:S.gapDeg*DEG,open:0,hp:S.ringHP,flash:0});
+        for(const r of G.rings) r.n = idx+1;
+      }
+      break;
+    case 'recenter': for(const b of targets){b.x = 0; b.y = 0} break;
+    case 'hue': G.hueShift = ((G.hueShift+v)%360+360)%360; break;
+    case 'flash': G.flash = Math.max(G.flash,v/100); break;
+    case 'shake': G.shake = Math.min(S.shakeMax,G.shake+v); break;
+    case 'sound': playNote(S.root+v,1); break;
+  }
+}
+
+/* ================= отрисовка ================= */
+let HB = [330,100,59];
+/* тонирование: насыщенность / яркость / сдвиг оттенка применяются ко всей палитре */
+function hslToHex(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return'#'+[f(0),f(8),f(4)].map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('')}
+let C = {};
+function tone(hex){const[h,s,l]=rgbToHsl(...hexToRgb(hex));return hslToHex(((h+G.hueShift)%360+360)%360,clamp(s*S.sat/100,0,100),clamp(l*S.bright/100,0,100))}
+function updateColors(){C={bg:tone(S.cBg),bg2:tone(S.cBg2),ring:tone(S.cRing),ball:tone(S.cBall),accent:tone(S.cAccent),text:tone(S.cText)}}
+const rb = h => hsl(((h+G.hueShift)%360+360)%360,clamp(S.rbSat*S.sat/100,0,100),clamp(S.rbLight*S.bright/100,0,100));
+function ballColor(b){
+  switch(S.ballColorMode){
+    case 'hit': return hsl((HB[0]+b.hits*S.hueStep)%360,HB[1],clamp(HB[2],35,70));
+    case 'rainbow': return rb(G.t*70+b.id*40);
+    case 'speed': return rb(220-220*clamp(Math.hypot(b.vx,b.vy)/S.maxSpeed,0,1));
+    default: return C.ball;
+  }
+}
+function ringColor(r){
+  switch(S.ringColorMode){
+    case 'rainbow': return rb(r.idx*50+G.t*40);
+    case 'gradient': return mixHex(C.ring,C.accent,r.n>1?r.idx/(r.n-1):0);
+    default: return C.ring;
+  }
+}
+function ringPath(R,rot,gap){
+  const n = Math.max(3,S.sides|0);
+  ctx.beginPath();
+  if(S.shape==='circle'){ ctx.arc(0,0,R,rot+gap,rot+TAU); }
+  else{
+    const pts=[gap]; for(let k=0;k<n;k++){const a=Math.PI/n+k*TAU/n;if(a>gap+1e-6&&a<TAU-1e-6)pts.push(a)} pts.push(TAU);
+    pts.forEach((a,i)=>{const rr=polyR(R,n,a);const x=Math.cos(rot+a)*rr,y=Math.sin(rot+a)*rr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+    if(gap<=0) ctx.closePath();
+  }
+}
+function draw(){
+  const cw = cv.width, ch = cv.height, sc = Math.min(cw,ch)/1080;
+  // фон
+  const alpha = (S.persistence>0 && !firstFrame) ? Math.max(0.02,1-S.persistence) : 1;
+  ctx.globalAlpha = alpha;
+  if(S.bgStyle==='gradient'){const g=ctx.createRadialGradient(cw/2,ch/2,0,cw/2,ch/2,Math.hypot(cw,ch)/2);g.addColorStop(0,C.bg2);g.addColorStop(1,C.bg);ctx.fillStyle=g}
+  else ctx.fillStyle = C.bg;
+  ctx.fillRect(0,0,cw,ch); ctx.globalAlpha = 1; firstFrame = false;
+  if(S.bgPulse>0 && G.pulse>0){ctx.fillStyle=rgba(C.accent,G.pulse*S.bgPulse*0.22);ctx.fillRect(0,0,cw,ch)}
+
+  ctx.save();
+  const mag = Math.min(G.shake,S.shakeMax)*sc, norm = Math.min(G.shake,S.shakeMax)/Math.max(1,S.shakeMax);
+  let ox, oy, rr;
+  if(S.shakeMode==='smooth'){ox=Math.sin(G.t*31)*mag;oy=Math.cos(G.t*27+1)*mag;rr=Math.sin(G.t*23)}
+  else if(S.shakeMode==='impact'){const w=Math.cos(G.t*55)*mag;ox=G.sdx*w;oy=G.sdy*w;rr=Math.cos(G.t*40)}
+  else{ox=(Math.random()-.5)*2*mag;oy=(Math.random()-.5)*2*mag;rr=(Math.random()-.5)*2}
+  ctx.translate(cw/2+ox, ch/2+oy); ctx.rotate(rr*S.shakeRot*DEG*norm); const zk = sc*(1+G.zoom); ctx.scale(zk,zk);
+  if(S.bgStyle==='grid'){
+    ctx.strokeStyle = rgba(C.ring,0.07+G.pulse*0.1); ctx.lineWidth = 2; ctx.beginPath();
+    for(let x=-1800;x<=1800;x+=60){ctx.moveTo(x,-1800);ctx.lineTo(x,1800);ctx.moveTo(-1800,x);ctx.lineTo(1800,x)} ctx.stroke();
+  } else if(S.bgStyle==='stars'){
+    for(const st of G.stars){ctx.fillStyle=rgba(C.text,0.25+0.35*Math.sin(G.t*2+st.ph));ctx.beginPath();ctx.arc(st.x,st.y,st.s,0,TAU);ctx.fill()}
+  }
+  // волны
+  for(const p of G.ripples){
+    const k = 1 - p.life/p.max; ctx.strokeStyle = rgba(C.accent,(1-k)*0.8); ctx.lineWidth = 5*(1-k)+1;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r0+(p.r1-p.r0)*k,0,TAU); ctx.stroke();
+  }
+  // призраки сломанных колец
+  for(const g of G.ghosts){
+    const k = 1 - g.life/g.max; ctx.save(); ctx.globalAlpha = 1-k; ctx.strokeStyle = C.ring; ctx.lineWidth = S.ringWidth*(1-k*0.6);
+    ctx.shadowColor = C.ring; ctx.shadowBlur = S.glow; ctx.lineCap = 'round';
+    ringPath(g.r*(1+k*0.35),g.rot+k*0.4,g.gap); ctx.stroke(); ctx.restore();
+  }
+  // кольца
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for(const r of G.rings){
+    const col = ringColor(r);
+    ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = S.glow*(1+r.flash*1.5);
+    ctx.lineWidth = S.ringWidth*(1+0.5*r.flash);
+    ringPath(r.r,r.rot,r.gap); ctx.stroke();
+    if(r.open>0.02 && r.gap>0.01){   // светящиеся края щели, пока она открывается
+      ctx.save(); ctx.fillStyle = C.accent; ctx.shadowColor = C.accent; ctx.shadowBlur = S.glow*2+8; ctx.globalAlpha = Math.min(1,r.open);
+      for(const a of [0,r.gap]){
+        const rr = S.shape==='circle' ? r.r : polyR(r.r,Math.max(3,S.sides|0),a);
+        ctx.beginPath(); ctx.arc(Math.cos(r.rot+a)*rr,Math.sin(r.rot+a)*rr,S.ringWidth*(0.7+0.7*r.open),0,TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  ctx.shadowBlur = 0;
+  // следы
+  const many = G.balls.length > 15, tl = many ? Math.min(S.trailLen,10) : S.trailLen;
+  if(S.trailStyle!=='none' && tl>0){
+    for(const b of G.balls){
+      const t = b.trail, n = Math.min(t.length,tl); if(n<2) continue;
+      const col = ballColor(b), st = t.length-n;
+      if(S.trailStyle==='line'){
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.5; ctx.lineWidth = 3; ctx.beginPath();
+        for(let i=0;i<n;i++){const p=t[st+i];i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])} ctx.stroke(); ctx.globalAlpha = 1;
+      } else if(S.trailStyle==='ribbon'){
+        ctx.strokeStyle = col;
+        for(let i=1;i<n;i++){const k=i/n,a=t[st+i-1],c2=t[st+i];ctx.globalAlpha=k*0.7;ctx.lineWidth=Math.max(1,b.r*2*k*0.9);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(c2[0],c2[1]);ctx.stroke()}
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = col;
+        for(let i=0;i<n;i+=2){const k=i/n,p=t[st+i];ctx.globalAlpha=k*0.7;ctx.beginPath();ctx.arc(p[0],p[1],Math.max(1,b.r*k*0.8),0,TAU);ctx.fill()}
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  // частицы
+  for(const p of G.parts){ctx.globalAlpha=clamp(p.life/p.max*1.5,0,1);ctx.fillStyle=p.c;ctx.fillRect(p.x-p.s/2,p.y-p.s/2,p.s,p.s)}
+  ctx.globalAlpha = 1;
+  // шарики
+  for(const b of G.balls){
+    const col = ballColor(b);
+    ctx.save(); ctx.translate(b.x,b.y);
+    if(S.squash && b.sq>0){ctx.rotate(b.sqA);ctx.scale(1-0.35*b.sq,1+0.25*b.sq)}
+    if(S.emoji){ctx.font=`${b.r*2}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(S.emoji,0,b.r*0.08)}
+    else{ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=S.glow*S.glowBall;ctx.beginPath();ctx.arc(0,0,b.r,0,TAU);ctx.fill();
+      ctx.shadowBlur=0;ctx.fillStyle='rgba(255,255,255,.28)';ctx.beginPath();ctx.arc(-b.r*0.3,-b.r*0.3,b.r*0.35,0,TAU);ctx.fill()}
+    ctx.restore();
+  }
+  ctx.restore();
+  // HUD
+  ctx.fillStyle = C.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const topY = ch/2 - (S.arenaR+80)*sc, botY = ch/2 + (S.arenaR+70)*sc;
+  if(S.title){ctx.font=`700 ${60*sc}px system-ui,sans-serif`;ctx.fillText(S.title,cw/2,topY)}
+  let line = '';
+  if(S.showCounter) line = `${S.counterLabel} ${G.hits}` + (G.level>1?`  ·  ${G.level} ур.`:'');
+  if(S.showTimer){const m=Math.floor(G.t/60),s=Math.floor(G.t%60);line += (line?'  ·  ':'')+`${m}:${String(s).padStart(2,'0')}`}
+  if(line){ctx.font=`700 ${50*sc}px system-ui,sans-serif`;ctx.fillText(line,cw/2,botY)}
+  if(G.flash>0){ctx.fillStyle=rgba('#ffffff',G.flash*0.35);ctx.fillRect(0,0,cw,ch)}
+}
+
+/* ================= цикл ================= */
+let last = performance.now(), acc = 0, fpsC = 0, fpsT = 0, fpsV = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt = (now-last)/1000; last = now; if(dt>0.1) dt = 0.1;
+  fpsC++; fpsT += dt; if(fpsT>=0.5){fpsV = fpsC/fpsT; fpsC = 0; fpsT = 0}
+  updateColors();
+  if(!paused){
+    acc += dt*S.timeScale; let n = 0;
+    while(acc>=STEP && n<500){step(STEP);acc-=STEP;n++} if(n>=500) acc = 0;
+    const lim = G.balls.length>15?10:Math.max(0,S.trailLen|0);
+    for(const b of G.balls){b.trail.push([b.x,b.y]);if(b.trail.length>Math.max(lim,2)+1)b.trail.splice(0,b.trail.length-lim-1)}
+  }
+  HB = rgbToHsl(...hexToRgb(C.ball));
+  draw();
+  if(rec){
+    const el = (performance.now()-recStart)/1000;
+    if(S.recStop==='time' && el >= S.recSeconds) stopRec();
+    else if(S.recStop!=='time' && S.recStop!=='manual' && S.recMax>0 && el >= S.recMax) stopRec();
+    else if(G.ended && performance.now() >= G.endAt) stopRec();
+  }
+  if(now - (frame.lastStat||0) > 250){frame.lastStat = now; updateStat()}
+}
+function updateStat(){
+  const tgt = {time:`/${S.recSeconds}с`,win:` · до конца колец (${G.recLv||0}/${S.recLevels})`,level:` · до конца уровня (${G.recLv||0}/${S.recLevels})`,hits:` · удары ${G.hits}/${S.recHits}`,manual:''}[S.recStop]||'';
+  let r = rec ? ` · ● REC ${((performance.now()-recStart)/1000).toFixed(0)}с${G.ended?' (финал)':tgt}` : '';
+  if(!rec && lastMsg && performance.now()-lastMsg.t<12000) r = ' · ✔ '+lastMsg.s;
+  $('#stat').textContent = `${cv.width}×${cv.height} · ${fpsV.toFixed(0)} fps · удары ${G.hits} · шаров ${G.balls.length} · колец ${G.rings.length}${r}`;
+}
+
+/* ================= размер ================= */
+function resize(){
+  const short = +S.res; let w, h;
+  if(S.aspect==='16:9'){h=short;w=Math.round(short*16/9)} else if(S.aspect==='9:16'){w=short;h=Math.round(short*16/9)} else {w=h=short}
+  if(cv.width!==w) cv.width = w; if(cv.height!==h) cv.height = h;
+  fit(); firstFrame = true;
+}
+function fit(){
+  const st = $('#stage'), aw = st.clientWidth-24, ah = st.clientHeight-24;
+  const k = Math.min(aw/cv.width, ah/cv.height);
+  cv.style.width = Math.floor(cv.width*k)+'px'; cv.style.height = Math.floor(cv.height*k)+'px';
+}
+window.addEventListener('resize',fit);
+
+/* ================= запись ================= */
+let rec = null, recStart = 0, chunks = [], recMime = '', lastMsg = null;
+const recLabel = () => `● Запись ${S.recFormat==='webm'?'WebM':'MP4'}`;
+function startRec(){
+  ensureAudio();
+  if(!window.MediaRecorder){alert('MediaRecorder не поддерживается в этом браузере');return}
+  reset(); paused = false; $('#bPlay').textContent = '⏸ Пауза';
+  const stream = cv.captureStream(+S.fps);
+  if(AU.dest && S.sound) AU.dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  const mp4 = ['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1','video/mp4'], webm = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const cands = S.recFormat==='webm' ? [...webm,...mp4] : [...mp4,...webm];
+  recMime = cands.find(m=>MediaRecorder.isTypeSupported(m)) || '';
+  rec = new MediaRecorder(stream,{mimeType:recMime||undefined,videoBitsPerSecond:S.bitrate*1e6});
+  chunks = [];
+  rec.ondataavailable = e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop = ()=>{
+    const type = (recMime||'video/webm').split(';')[0], ext = type.includes('mp4')?'mp4':'webm';
+    const blob = new Blob(chunks,{type}), url = URL.createObjectURL(blob);
+    lastMsg = {t:performance.now(), s:`сохранено sharik-${S.preset}-${S.seed}.${ext} (${(blob.size/1048576).toFixed(1)} МБ)`};
+    const a = document.createElement('a'); a.href = url; a.download = `sharik-${S.preset}-${S.seed}.${ext}`; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+    rec = null; $('#bRec').classList.remove('on'); $('#bRec').textContent = recLabel();
+  };
+  rec.start(500); recStart = performance.now();
+  $('#bRec').classList.add('on'); $('#bRec').textContent = '■ Стоп и сохранить';
+}
+function stopRec(){ if(rec && rec.state!=='inactive') rec.stop(); }
+
+/* ================= UI ================= */
+const REF = {};
+function buildUI(){
+  const host = $('#controls');
+  for(const [title,open,items] of SCHEMA){
+    const det = document.createElement('details'); det.open = open;
+    det.innerHTML = `<summary>${title}</summary><div class="body"></div>`;
+    const body = det.querySelector('.body');
+    for(const it of items){
+      if(it.t==='btns'){
+        const cap = document.createElement('div'); cap.className='note'; cap.style.margin='6px 0 0'; cap.textContent = it.l; body.appendChild(cap);
+        const bw = document.createElement('div'); bw.className='btns'; bw.style.margin='4px 0';
+        for(const [l,v] of it.b){const bt=document.createElement('button');bt.textContent=l;bt.onclick=()=>{Object.assign(S,v);firstFrame=true;refreshUI();save()};bw.appendChild(bt)}
+        body.appendChild(bw); continue;
+      }
+      const row = document.createElement('div'); row.className = 'row'+(it.t==='chk'?' chk':'');
+      const lab = document.createElement('label'); lab.textContent = it.l; row.appendChild(lab);
+      let el, out = null;
+      if(it.t==='rng'){
+        el = document.createElement('input'); el.type='range'; el.min=it.min; el.max=it.max; el.step=it.step;
+        out = document.createElement('span'); out.className='out';
+        el.oninput = ()=>change(it,+el.value);
+      } else if(it.t==='sel'){
+        el = document.createElement('select');
+        for(const [v,t] of it.o){const op=document.createElement('option');op.value=v;op.textContent=t;el.appendChild(op)}
+        el.onchange = ()=>change(it,it.num?+el.value:el.value);
+      } else if(it.t==='chk'){
+        el = document.createElement('input'); el.type='checkbox'; el.onchange = ()=>change(it,el.checked);
+      } else if(it.t==='col'){
+        el = document.createElement('input'); el.type='color'; el.oninput = ()=>change(it,el.value);
+      } else if(it.t==='txt'){
+        el = document.createElement('input'); el.type='text'; el.placeholder = it.ph||''; el.oninput = ()=>change(it,el.value);
+      } else if(it.t==='seed'){
+        el = document.createElement('input'); el.type='number'; el.onchange = ()=>change(it,(+el.value)|0);
+      }
+      row.appendChild(el); if(out) row.appendChild(out);
+      body.appendChild(row); REF[it.k] = {el,out,it};
+    }
+    host.appendChild(det);
+  }
+  renderPresets();
+  const rc = $('#recipe'); rc.add(new Option('+ Добавить готовый пример…',''));
+  for(const k of Object.keys(RECIPES)) rc.add(new Option(k,k));
+  rc.onchange = ()=>{ if(!rc.value) return; for(const r of RECIPES[rc.value]) S.rules.push(normRule(r)); rc.value=''; renderRules(); ruleChanged(); };
+  $('#bAddRule').onclick = ()=>{ S.rules.push(normRule({})); renderRules(); ruleChanged(); };
+  $('#bSaveMode').onclick = saveMode;
+}
+/* ---------- пресеты и свои режимы ---------- */
+function getModes(){try{return JSON.parse(localStorage.getItem('sharik_gen_modes')||'[]')}catch(e){return[]}}
+function renderPresets(){
+  const pr = $('#presets'); pr.innerHTML = '';
+  for(const [k,p] of Object.entries(PRESETS)){
+    const b = document.createElement('button'); b.className='pc'; b.dataset.k = k;
+    b.innerHTML = `<b>${p.n}</b><small>${p.d}</small>`; b.onclick = ()=>applyPreset(k); pr.appendChild(b);
+  }
+  getModes().forEach((m,i)=>{
+    const b = document.createElement('button'); b.className='pc'; b.dataset.k = 'my:'+m.name;
+    b.innerHTML = `<span class="x" title="Удалить режим">✕</span><b>⭐ ${m.name.replace(/</g,'&lt;')}</b><small>мой режим</small>`;
+    b.onclick = e=>{
+      if(e.target.classList.contains('x')){ if(confirm(`Удалить режим «${m.name}»?`)){const a=getModes();a.splice(i,1);localStorage.setItem('sharik_gen_modes',JSON.stringify(a));renderPresets();refreshUI()} return; }
+      S = fresh(m.s); S.preset = 'my:'+m.name; resize(); reset(); refreshUI(); renderRules(); save();
+    };
+    pr.appendChild(b);
+  });
+}
+function saveMode(){
+  const name = (prompt('Название режима:', 'Мой режим '+(getModes().length+1))||'').trim(); if(!name) return;
+  const a = getModes().filter(m=>m.name!==name); a.push({name,s:JSON.parse(JSON.stringify(S))});
+  localStorage.setItem('sharik_gen_modes',JSON.stringify(a));
+  S.preset = 'my:'+name; renderPresets(); refreshUI(); save();
+}
+/* ---------- редактор правил ---------- */
+function ruleChanged(){ if(G) G.rc = {}; save(); }
+function renderRules(){
+  const box = $('#rules'); box.innerHTML = '';
+  if(!S.rules.length){ box.innerHTML = '<div class="note">Правил нет — добавь своё или выбери готовый пример.</div>'; return; }
+  const mk = (tag,props)=>Object.assign(document.createElement(tag),props);
+  S.rules.forEach((r,i)=>{
+    const d = mk('div',{className:'rule'}), l1 = mk('div',{className:'l'}), l2 = mk('div',{className:'l'});
+    const ev = mk('select'); EVENTS.forEach(([k,l])=>ev.add(new Option(l,k,false,k===r.ev)));
+    ev.onchange = ()=>{r.ev=ev.value;ruleChanged()};
+    const every = mk('input',{type:'number',min:1,value:r.every??1,title:'срабатывать на каждое N-е событие'});
+    every.onchange = ()=>{r.every=Math.max(1,every.value|0);every.value=r.every;ruleChanged()};
+    const chance = mk('input',{type:'number',min:1,max:100,value:r.chance??100,title:'шанс срабатывания, %'});
+    chance.onchange = ()=>{r.chance=clamp(+chance.value||100,1,100);chance.value=r.chance;ruleChanged()};
+    l1.append('Когда', ev, 'каждое', every, 'шанс %', chance);
+    const act = mk('select'); Object.entries(ACTS).forEach(([k,a])=>act.add(new Option(a.l,k,false,k===r.act)));
+    act.onchange = ()=>{r.act=act.value;r.val=ACTS[r.act].def;renderRules();ruleChanged()};
+    const A = ACTS[r.act] || ACTS.ballSize;
+    const val = mk('input',{type:'number',step:A.step,value:r.val,title:'значение (можно отрицательное)'});
+    val.onchange = ()=>{r.val=+val.value||0;ruleChanged()};
+    const del = mk('button',{textContent:'✕',title:'Удалить правило'}); del.onclick = ()=>{S.rules.splice(i,1);renderRules();ruleChanged()};
+    l2.append('Делать', act, val, A.u, del);
+    d.append(l1,l2); box.appendChild(d);
+  });
+}
+function fmtVal(it,v){
+  if(it.z && +v===0) return it.z;
+  if(it.fmt) return it.fmt(v);
+  const d = (String(it.step).split('.')[1]||'').length;
+  return (+v).toFixed(d) + (it.u?(' '+it.u):'');
+}
+function refreshUI(){
+  for(const k in REF){
+    const {el,out,it} = REF[k], v = S[k];
+    if(it.t==='chk') el.checked = !!v; else el.value = v;
+    if(out) out.textContent = fmtVal(it,v);
+  }
+  document.querySelectorAll('.pc').forEach(b=>b.classList.toggle('act',b.dataset.k===S.preset));
+  $('#bMute').textContent = S.sound ? '🔊 Звук' : '🔇 Без звука';
+  if(!rec) $('#bRec').textContent = recLabel();
+}
+function change(it,v){
+  S[it.k] = v;
+  if(['cBg','cBg2','cRing','cBall','cAccent','cText'].includes(it.k)){S.palette='custom';REF.palette.el.value='custom'}
+  if(it.k==='palette' && v!=='custom') Object.assign(S,PALETTES[v]);
+  if(it.rb) reset();
+  if(it.rs) resize();
+  firstFrame = true;
+  refreshUI(); save();
+}
+function applyPreset(k){
+  const keep = {seed:S.seed,aspect:S.aspect,res:S.res,fps:S.fps,sound:S.sound,volume:S.volume,recSeconds:S.recSeconds,bitrate:S.bitrate,title:S.title};
+  const p = PRESETS[k].p;
+  S = fresh({...keep,preset:k});
+  if(p.palette) Object.assign(S,PALETTES[p.palette]);
+  Object.assign(S,p);
+  S.rules = JSON.parse(JSON.stringify(p.rules||[])).map(normRule);
+  reset(); refreshUI(); renderRules(); save();
+}
+function fresh(o){const s={...D,...o};s.rules=JSON.parse(JSON.stringify(o.rules||[])).map(normRule);return s}
+function randomize(){
+  const R=(a,b)=>a+Math.random()*(b-a), P=a=>a[Math.floor(Math.random()*a.length)];
+  const grav = P([0,0,0,400,1000]);
+  Object.assign(S,{
+    preset:'random', seed:Math.floor(Math.random()*1e6), shape:P(['circle','circle','polygon']), sides:P([3,4,5,6,8]),
+    rings:P([1,1,2,3,4,5]), gapDeg:P([0,0,8,15,30]), gapGrow:P([0,0,2,4]), ringHP:P([0,0,0,3,5]), ringSpin:P([0,10,25,50,-30]),
+    speed:Math.round(R(250,800)), gravity:grav, constSpeed:grav===0, bounce:grav?0.97:1, growPerHit:P([0,0,2,4]),
+    multiply:Math.random()<0.25, balls:P([1,1,1,2,3]), ballR:P([14,18,22,28]), shrink:P([0,0,0,10]),
+    voice:P(VOICES.map(v=>v[0])), noteMode:P(['ascend','melody','random','angle','velocity']), melody:P(Object.keys(MELODIES)),
+    scale:P(Object.keys(SCALES)), root:P([36,48,55,60,64]), decay:+R(0.2,0.9).toFixed(2), echo:+R(0,0.4).toFixed(2),
+    ballColorMode:P(['fixed','hit','rainbow','speed']), ringColorMode:P(['fixed','gradient','rainbow']),
+    trailStyle:P(['none','ribbon','line','dots']), bgStyle:P(['solid','gradient','grid','stars']), persistence:P([0,0,0,0.6,0.92]),
+    glow:P([8,16,26,40]), shake:P([0,3,6,10]),
+  });
+  S.bounceJitter = P([0,15,30,50]); S.shake = P([0,3,6,10]);
+  const rk = Object.keys(RECIPES); S.rules = Math.random()<0.6 ? RECIPES[P(rk)].map(r=>normRule(JSON.parse(JSON.stringify(r)))) : [];
+  const pk = P(Object.keys(PALETTES)); S.palette = pk; Object.assign(S,PALETTES[pk]);
+  reset(); refreshUI(); renderRules(); save();
+}
+/* сохранение / ссылки */
+function save(){try{localStorage.setItem('sharik_gen_v1',JSON.stringify(S))}catch(e){}}
+function load(){
+  try{
+    if(location.hash.length>2){const j=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(1)))));return fresh(j)}
+    const l = localStorage.getItem('sharik_gen_v1'); if(l) return fresh(JSON.parse(l));
+  }catch(e){}
+  return null;
+}
+function download(name,text,type='application/json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+
+/* ================= кнопки ================= */
+$('#bPlay').onclick = ()=>{paused=!paused;$('#bPlay').textContent=paused?'▶ Играть':'⏸ Пауза'};
+$('#bRestart').onclick = ()=>reset();
+$('#bMute').onclick = ()=>{ensureAudio();S.sound=!S.sound;refreshUI();save()};
+$('#bRec').onclick = ()=>rec?stopRec():startRec();
+$('#bRand').onclick = randomize;
+$('#bShot').onclick = ()=>cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`sharik-${S.seed}.png`;a.click()});
+$('#bLink').onclick = ()=>{const h='#'+btoa(unescape(encodeURIComponent(JSON.stringify(S))));history.replaceState(null,'',h);navigator.clipboard&&navigator.clipboard.writeText(location.href);$('#bLink').textContent='✔ Скопировано';setTimeout(()=>$('#bLink').textContent='🔗 Ссылка',1500)};
+$('#bExp').onclick = ()=>download(`sharik-${S.preset}-${S.seed}.json`,JSON.stringify(S,null,2));
+$('#bImp').onclick = ()=>$('#fImp').click();
+$('#fImp').onchange = e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{S=fresh(JSON.parse(t));resize();reset();refreshUI();renderRules();save()}).catch(()=>alert('Не удалось прочитать JSON'));e.target.value=''};
+document.addEventListener('keydown',e=>{
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type!=='range' && e.target.type!=='checkbox') return;
+  if(e.code==='Space'){e.preventDefault();$('#bPlay').click()} else if(e.key==='r'||e.key==='к') reset();
+  else if(e.key==='m'||e.key==='ь') $('#bMute').click();
+});
+cv.addEventListener('pointerdown',ensureAudio);
+document.addEventListener('pointerdown',()=>{if(AU.ctx)ensureAudio()},{once:false});
+
+/* ширина боковой панели (тянется мышкой, запоминается) */
+(function(){
+  const app = $('#app'), grip = $('#grip');
+  const setW = w => { w = clamp(w,320,Math.min(1000,innerWidth-300)); app.style.setProperty('--sw',w+'px'); grip.style.left = w+'px'; fit(); localStorage.setItem('sharik_gen_sw',w); };
+  setW(+localStorage.getItem('sharik_gen_sw') || 560);
+  grip.onpointerdown = e => { grip.setPointerCapture(e.pointerId); grip.onpointermove = ev => setW(ev.clientX); grip.onpointerup = () => { grip.onpointermove = null; }; };
+  window.addEventListener('resize',()=>setW(parseInt(getComputedStyle(app).getPropertyValue('--sw'))||560));
+})();
+
+/* ================= старт ================= */
+buildUI();
+const saved = load();
+if(saved) S = saved; else applyPreset('doors');
+resize(); reset(); refreshUI(); renderRules();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
