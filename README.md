@@ -4,4 +4,4 @@
 
 *P.S. я умею программировать, просто не хочу тратить на это время*
 
-(ENGLISH README)[README_EN.md]
+[english readme](README_EN.md)
